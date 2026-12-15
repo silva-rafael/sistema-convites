@@ -1,0 +1,279 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connectivity check document
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 1 && slug.size() <= 120 && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isEventOwner(eventId) {
+      return isSignedIn()
+        && isEmailVerified()
+        && exists(/databases/$(database)/documents/events/$(eventId))
+        && get(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid;
+    }
+
+    function isAlbumOpen(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId))
+        && get(/databases/$(database)/documents/events/$(eventId)).data.albumEnabled == true;
+    }
+
+    // Validation Blueprints
+    function isValidHostProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSlugDoc(data, slug) {
+      return data.keys().hasAll(['slug', 'eventId', 'ownerId'])
+        && data.keys().hasOnly(['slug', 'eventId', 'ownerId'])
+        && data.slug is string && data.slug == slug && isValidSlug(data.slug)
+        && data.eventId is string && isValidId(data.eventId)
+        && data.ownerId is string && isValidId(data.ownerId);
+    }
+
+    function isValidEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerName', 'slug', 'theme', 'category',
+          'title', 'date', 'time', 'coverImage', 'venueName', 'address',
+          'welcomeMessage', 'dressCode', 'maxCompanions', 'albumEnabled',
+          'expirationDays', 'planId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ownerName', 'slug', 'theme', 'category',
+          'title', 'date', 'time', 'coverImage', 'venueName', 'address',
+          'welcomeMessage', 'dressCode', 'maxCompanions', 'albumEnabled',
+          'expirationDays', 'planId', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == eventId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && isValidSlug(data.slug)
+        && data.theme in ['wedding', 'kids', 'party']
+        && data.category in ['Casamento', 'Aniversário', 'Chá de Bebê', 'Formatura', 'Confraternização']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.time is string && data.time.size() == 5 && data.time.matches('^[0-9]{2}:[0-9]{2}$')
+        && data.coverImage is string && data.coverImage.size() >= 1 && data.coverImage.size() <= 250000
+        && data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 120
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 240
+        && data.welcomeMessage is string && data.welcomeMessage.size() <= 1000
+        && data.dressCode is string && data.dressCode.size() <= 300
+        && data.maxCompanions is int && data.maxCompanions >= 1 && data.maxCompanions <= 20
+        && data.albumEnabled is bool
+        && data.expirationDays in [7, 30, 60, 180]
+        && data.planId in ['free', 'full', 'vip']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRsvp(data, eventId, rsvpId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'guestName', 'status', 'adults', 'children',
+          'message', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'eventId', 'guestName', 'status', 'adults', 'children',
+          'message', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == rsvpId && isValidId(data.id)
+        && data.eventId is string && data.eventId == eventId && isValidId(data.eventId)
+        && data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 120
+        && data.status in ['confirmed', 'declined']
+        && data.adults is int && data.adults >= 0 && data.adults <= 20
+        && data.children is int && data.children >= 0 && data.children <= 20
+        && data.message is string && data.message.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedia(data, eventId, mediaId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'authorName', 'type', 'url', 'likes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'eventId', 'authorName', 'type', 'url', 'caption', 'durationSec', 'likes', 'createdAt'
+        ])
+        && data.id is string && data.id == mediaId && isValidId(data.id)
+        && data.eventId is string && data.eventId == eventId && isValidId(data.eventId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.type in ['image', 'video']
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 250000
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 240))
+        && (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 30))
+        && data.likes is int && data.likes >= 0 && data.likes <= 100000
+        && data.createdAt is timestamp;
+    }
+
+    // Authenticated Host Profiles (Owner-only PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isEmailVerified() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidHostProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidHostProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Public Slug Lookup (Single-doc get only; owner-only writes)
+    match /slugs/{slug} {
+      allow get: if isValidSlug(slug);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidSlug(slug)
+        && isValidSlugDoc(incoming(), slug)
+        && incoming().ownerId == request.auth.uid;
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidSlug(slug)
+        && isValidSlugDoc(incoming(), slug)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId;
+      allow delete: if isSignedIn()
+        && isEmailVerified()
+        && isValidSlug(slug)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Events Collection:
+    // - Public single-doc GET for guest invitations (no blanket list)
+    // - Scoped LIST / CREATE / UPDATE / DELETE restricted to verified Host owner
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if isSignedIn() && isEmailVerified() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming(), eventId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming(), eventId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'theme', 'category', 'title', 'date', 'time', 'coverImage',
+          'venueName', 'address', 'welcomeMessage', 'dressCode', 'maxCompanions',
+          'albumEnabled', 'expirationDays', 'planId', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(eventId)
+        && existing().ownerId == request.auth.uid;
+
+      // Guest RSVPs Subcollection
+      match /rsvps/{rsvpId} {
+        allow get: if isValidId(eventId) && isValidId(rsvpId);
+        allow list: if isEventOwner(eventId);
+
+        allow create: if isValidId(eventId)
+          && isValidId(rsvpId)
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && isValidRsvp(incoming(), eventId, rsvpId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(eventId)
+          && isValidId(rsvpId)
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && isValidRsvp(incoming(), eventId, rsvpId)
+          && incoming().id == existing().id
+          && incoming().eventId == existing().eventId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'guestName', 'status', 'adults', 'children', 'message', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(eventId)
+          && isValidId(rsvpId)
+          && isEventOwner(eventId);
+      }
+
+      // Temporary Collaborative Album Subcollection
+      match /media/{mediaId} {
+        allow get: if isValidId(eventId)
+          && isValidId(mediaId)
+          && (isEventOwner(eventId) || isAlbumOpen(eventId));
+
+        allow list: if isEventOwner(eventId) || isAlbumOpen(eventId);
+
+        allow create: if isValidId(eventId)
+          && isValidId(mediaId)
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && (isEventOwner(eventId) || isAlbumOpen(eventId))
+          && isValidMedia(incoming(), eventId, mediaId)
+          && incoming().likes == 0
+          && incoming().createdAt == request.time;
+
+        allow update: if isValidId(eventId)
+          && isValidId(mediaId)
+          && isValidMedia(incoming(), eventId, mediaId)
+          && incoming().id == existing().id
+          && incoming().eventId == existing().eventId
+          && incoming().authorName == existing().authorName
+          && incoming().type == existing().type
+          && incoming().url == existing().url
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['likes'])
+          && (incoming().likes == existing().likes + 1 || incoming().likes == existing().likes - 1);
+
+        allow delete: if isValidId(eventId)
+          && isValidId(mediaId)
+          && isEventOwner(eventId);
+      }
+    }
+  }
+}

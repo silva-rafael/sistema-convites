@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "HostProfile": {
+      "title": "HostProfile",
+      "description": "Authenticated host profile stored strictly under the owner's UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "EventSlug": {
+      "title": "EventSlug",
+      "description": "Public slug lookup mapping friendly event URLs to an eventId without exposing event list queries.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["slug", "eventId", "ownerId"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Digital invitation and temporary album configuration owned by an authenticated host.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "theme": { "type": "string", "enum": ["wedding", "kids", "party"] },
+        "category": {
+          "type": "string",
+          "enum": ["Casamento", "Aniversário", "Chá de Bebê", "Formatura", "Confraternização"]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "time": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^[0-9]{2}:[0-9]{2}$" },
+        "coverImage": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "venueName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "welcomeMessage": { "type": "string", "maxLength": 1000 },
+        "dressCode": { "type": "string", "maxLength": 300 },
+        "maxCompanions": { "type": "integer" },
+        "albumEnabled": { "type": "boolean" },
+        "expirationDays": { "type": "integer", "enum": [7, 30, 60, 180] },
+        "planId": { "type": "string", "enum": ["free", "full", "vip"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "ownerName",
+        "slug",
+        "theme",
+        "category",
+        "title",
+        "date",
+        "time",
+        "coverImage",
+        "venueName",
+        "address",
+        "welcomeMessage",
+        "dressCode",
+        "maxCompanions",
+        "albumEnabled",
+        "expirationDays",
+        "planId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Rsvp": {
+      "title": "Rsvp",
+      "description": "Guest attendance confirmation submitted without login for a specific event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["confirmed", "declined"] },
+        "adults": { "type": "integer" },
+        "children": { "type": "integer" },
+        "message": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "guestName", "status", "adults", "children", "message", "createdAt", "updatedAt"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Photo or short video entry uploaded by guests or host to the temporary event album.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["image", "video"] },
+        "url": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "caption": { "type": "string", "maxLength": 240 },
+        "durationSec": { "type": "integer" },
+        "likes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "authorName", "type", "url", "likes", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/HostProfile" },
+      "description": "Host profile documents restricted strictly to the owning authenticated user."
+    },
+    "/slugs/{slug}": {
+      "schema": { "$ref": "#/entities/EventSlug" },
+      "description": "Public slug lookup table mapping friendly event URLs to event IDs."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Events owned by authenticated hosts; readable publicly by event ID for guest invitations."
+    },
+    "/events/{eventId}/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "Guest RSVPs under an event; full list restricted to the event owner."
+    },
+    "/events/{eventId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Collaborative temporary album items under an event; deletion restricted to the event owner."
+    }
+  }
+}
